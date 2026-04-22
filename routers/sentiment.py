@@ -1,31 +1,21 @@
-from fastapi import FastAPI, Query
-from pydantic import BaseModel
-app = FastAPI()
-POS = ["좋아","행복","최고","훌륭","감사","기뻐","즐거","사랑"]
-NEG = ["싫어","최악","나빠","슬퍼","화나","짜증","실망","힘들"]
-class SentimentResult(BaseModel):
-    text: str
-    sentiment: str # 긍정 / 부정 / 중립
-    score: float # 0.0 ~ 1.0
-    keywords: list
-@app.get("/ai/sentiment", response_model=SentimentResult)
-def analyze_sentiment(
-    text: str = Query(..., min_length=1, max_length=200,
-                      description="감정 분석할 텍스트 (최대 200자)")
-    ):
-    pos = sum(1 for w in POS if w in text)
-    neg = sum(1 for w in NEG if w in text)
-    if pos > neg:
-        label = "긍정"
-        score = min(0.5 + pos * 0.15, 1.0)
-        found = [w for w in POS if w in text]
-    elif neg > pos:
-        label = "부정"
-        score = min(0.5 + neg * 0.15, 1.0)
-        found = [w for w in NEG if w in text]
-    else:
-        label = "중립"
-        score = 0.5
-        found = []
-    return SentimentResult(text=text, sentiment=label,score=round(score,3), keywords=found)
-# GET /ai/sentiment?text=오늘 정말 행복하고 즐거운 날이에요!
+from fastapi import APIRouter, Query
+from models.response import SentimentResult
+from services.ai_client import ai_service
+
+router = APIRouter()
+
+@router.get("/sentiment", response_model=SentimentResult)
+async def analyze_sentiment(text: str = Query(..., min_length=1, max_length=200)):
+    system_prompt = """
+    너는 문장의 감정을 분석하는 전문가야. 결과는 반드시 JSON 형식으로만 답변해.
+    {"sentiment": "긍정/부정/중립", "score": 0.0~1.0, "keywords": []}
+    """
+    
+    result_data = await ai_service.get_json_response(system_prompt, f"분석: {text}")
+
+    return SentimentResult(
+        text=text,
+        sentiment=result_data.get("sentiment", "중립"),
+        score=result_data.get("score", 0.5),
+        keywords=result_data.get("keywords", [])
+    )
