@@ -1,35 +1,30 @@
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
-from typing import List
-import anthropic, os
-from dotenv import load_dotenv
-load_dotenv()
-client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
-app = FastAPI()
-LANGS = {"ko":"Korean","en":"English",
-         "ja":"Japanese","zh":"Chinese","fr":"French"}
-class TranslateReq(BaseModel):
-    text: str = Field(..., min_length=1, max_length=2000)
-    source_lang: str = Field("ko")
-    target_langs: List[str] = Field(["en"])
-@app.post("/ai/translate")
+from fastapi import APIRouter, HTTPException
+from models.requests import TranslateReq
+from models.response import TranslateResponse
+from services.ai_client import ai_service
+
+router = APIRouter()
+
+LANGS = {"ko": "Korean", "en": "English", "ja": "Japanese", "zh": "Chinese", "fr": "French"}
+
+@router.post("/translate", response_model=TranslateResponse)
 async def translate(req: TranslateReq):
+    if req.source_lang not in LANGS:
+        raise HTTPException(status_code=400, detail="지원하지 않는 원문 언어")
+
     results = {}
     for target in req.target_langs:
-        if target not in LANGS:
-            results[target] = {"error": "지원하지 않는 언어"}
-            continue
-        msg = client.messages.create(
-            model="claude-haiku-4-5", # 번역은 빠른 모델
-            max_tokens=1024,
-            system="전문 번역가. 번역문만 반환.",
-            messages=[{
-                "role": "user",
-                "content": (f"Translate from "
-                            f"{LANGS[req.source_lang]} "
-                            f"to {LANGS[target]}:"
-                            f"{req.text}")
-                }]
-            )
-        results[target] = {"translated": msg.content[0].text}
-    return {"original": req.text, "translations": results}
+        if target not in LANGS: continue
+        
+        prompt = f"Translate from {LANGS[req.source_lang]} to {LANGS[target]}: {req.text}"
+        reply = await ai_service.get_chat_response([
+            {"role": "system", "content": "전문 번역가. 번역 결과만 반환."},
+            {"role": "user", "content": prompt}
+        ])
+        results[target] = {"translated": reply}
+
+    return TranslateResponse(
+        original_text=req.text,
+        source_language=LANGS[req.source_lang],
+        translations=results
+    )

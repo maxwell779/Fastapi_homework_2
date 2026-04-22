@@ -1,34 +1,24 @@
-from fastapi import FastAPI
-from pydantic import BaseModel
-from typing import List
-import anthropic, os
-from dotenv import load_dotenv
-load_dotenv()
-client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
-app = FastAPI()
-class Message(BaseModel):
-    role: str # "user" 또는 "assistant"
-    content: str
-class ChatRequest(BaseModel):
-    message: str
-    history: List[Message] = []
-    persona: str = "친절한 AI 어시스턴트"
-@app.post("/ai/chat")
+from fastapi import APIRouter
+from models.requests import ChatRequest
+from services.ai_client import ai_service
+
+router = APIRouter()
+
+@router.post("/chat")
 async def chat(req: ChatRequest):
-    # 최근 10개 대화 + 새 메시지
-    messages = [{"role": m.role, "content": m.content}
-                for m in req.history[-10:]]
-    messages.append({"role": "user", "content": req.message})
-    msg = client.messages.create(
-        model="claude-sonnet-4-6",
-        max_tokens=1024,
-        system=f"{req.persona}. 항상 한국어로 답변.",
-        messages=messages
-        )
-    reply = msg.content[0].text
+    # 최근 10개 대화 유지 로직
+    messages = [{"role": m.role, "content": m.content} for m in req.history[-10:]]
+    
+    full_messages = [{"role": "system", "content": f"{req.persona}. 항상 한국어로 답변해줘."}]
+    full_messages.extend(messages)
+    full_messages.append({"role": "user", "content": req.message})
+
+    reply = await ai_service.get_chat_response(full_messages)
+
     return {
         "reply": reply,
-        "persona": req.persona,
-        # 다음 요청 때 이 history 를 그대로 보내면 됨
-        "history": messages + [{"role":"assistant","content":reply}]
-        }
+        "history": messages + [
+            {"role": "user", "content": req.message},
+            {"role": "assistant", "content": reply}
+        ]
+    }

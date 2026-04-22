@@ -1,21 +1,13 @@
 from fastapi import FastAPI
 from routers import sentiment, translate, chatbot
-import os
-from dotenv import load_dotenv
-from openai import OpenAI
 
-app = FastAPI()
-app.include_router(sentiment.router, prefix="/ai")
-app.include_router(translate.router, prefix="/ai")
-app.include_router(chatbot.router, prefix="/ai")
+app = FastAPI(title="AI Multi-Service API")
 
-load_dotenv() # .env 파일 로드
-API_KEY = os.getenv("OPENAI_API_KEY")
-client = OpenAI(api_key=API_KEY)
+# 라우터 등록
+app.include_router(sentiment.router, prefix="/ai", tags=["Sentiment"])
+app.include_router(translate.router, prefix="/ai", tags=["Translate"])
+app.include_router(chatbot.router, prefix="/ai", tags=["Chat"])
 
-response = client.responses.create(
-    model="gpt-5.4-miini",
-    input="대한민국의 수도는?"
-)
-
-print(response.output_text)
+@app.get("/")
+async def health_check():
+    return {"status": "ok", "message": "AI 서비스가 정상 작동 중입니다."}

@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+openai
+python-dotenv
+pydantic
+streamlit
+requests
+# 비동기 처리를 위해 필요한 경우 추가
+httpx
